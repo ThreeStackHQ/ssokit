@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@ssokit/db": "workspace:*",
+    "drizzle-orm": "^0.36.4",
     "next": "14.2.21",
     "next-auth": "^5.0.0-beta.25",
     "react": "^18.3.1",
@@ -19,7 +20,11 @@
     "clsx": "^2.1.1",
     "tailwind-merge": "^2.5.5",
     "lucide-react": "^0.468.0",
-    "zod": "^3.23.8"
+    "zod": "^3.23.8",
+    "@node-saml/node-saml": "^5.1.0",
+    "openid-client": "^5.7.1",
+    "stripe": "^17.0.0",
+    "nanoid": "^5.0.9"
   },
   "devDependencies": {
     "@ssokit/config": "workspace:*",

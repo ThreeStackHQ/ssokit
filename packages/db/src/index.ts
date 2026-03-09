@@ -1,4 +1,4 @@
 export * from './schema'
-export { getDb, schema } from './client'
+export { db, getDb, schema } from './client'
 export { drizzle } from 'drizzle-orm/postgres-js'
-export { eq, and, or, not, desc, asc, sql, inArray } from 'drizzle-orm'
+export { eq, and, or, not, desc, asc, sql, inArray, gte, lte } from 'drizzle-orm'
