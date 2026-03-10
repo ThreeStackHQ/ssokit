@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '../../../auth'
 import { db } from '@ssokit/db'
-import { sso_connections, workspaces, subscriptions } from '@ssokit/db/schema'
+import { sso_connections, workspaces, subscriptions, users } from '@ssokit/db/schema'
 import { eq, and, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { customAlphabet } from 'nanoid'
@@ -40,6 +40,16 @@ export async function GET(req: NextRequest) {
     .where(eq(workspaces.slug, workspaceSlug))
     .limit(1)
   if (!ws) return NextResponse.json({ error: 'Workspace not found' }, { status: 404 })
+
+  // IDOR fix: verify the requesting user owns this workspace
+  const [owner] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, session.user.email))
+    .limit(1)
+  if (!owner || ws.ownerId !== owner.id) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
 
   const connections = await db
     .select({

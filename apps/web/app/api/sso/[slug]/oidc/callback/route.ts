@@ -4,6 +4,7 @@ import { db } from '@ssokit/db'
 import { sso_connections, sso_sessions, audit_logs } from '@ssokit/db/schema'
 import { eq, and } from 'drizzle-orm'
 import { cookies } from 'next/headers'
+import { checkRateLimit } from '../../../../../../lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,6 +18,12 @@ export async function GET(
   req: NextRequest,
   { params: routeParams }: { params: { slug: string } }
 ) {
+  // Rate limiting: 30 req/min per IP
+  const ip = req.headers.get('x-forwarded-for') ?? 'unknown'
+  if (checkRateLimit(`oidc-callback:${ip}`, 30, 60000)) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
+  }
+
   const { slug } = routeParams
 
   const [conn] = await db
@@ -34,7 +41,7 @@ export async function GET(
   if (!conn) return NextResponse.json({ error: 'Connection not found' }, { status: 404 })
 
   const config = conn.config as unknown as OidcConfig
-  const ipAddr = req.headers.get('x-forwarded-for') ?? 'unknown'
+  const ipAddr = ip
   const baseUrl = process.env['NEXTAUTH_URL'] ?? 'https://ssokit.threestack.io'
   const redirectUri = `${baseUrl}/api/sso/${slug}/oidc/callback`
 

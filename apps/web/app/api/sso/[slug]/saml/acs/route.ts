@@ -3,6 +3,8 @@ import { SAML } from '@node-saml/node-saml'
 import { db } from '@ssokit/db'
 import { sso_connections, sso_sessions, audit_logs } from '@ssokit/db/schema'
 import { eq, and } from 'drizzle-orm'
+import { checkRateLimit } from '../../../../../../lib/rate-limit'
+import { checkReplay } from '../../../../../../lib/replay-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,6 +18,12 @@ export async function POST(
   req: NextRequest,
   { params }: { params: { slug: string } }
 ) {
+  // Rate limiting: 30 req/min per IP
+  const ip = req.headers.get('x-forwarded-for') ?? 'unknown'
+  if (checkRateLimit(`saml-acs:${ip}`, 30, 60000)) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
+  }
+
   const [conn] = await db
     .select()
     .from(sso_connections)
@@ -31,7 +39,7 @@ export async function POST(
   if (!conn) return NextResponse.json({ error: 'Connection not found' }, { status: 404 })
 
   const config = conn.config as unknown as SamlConfig
-  const ipAddr = req.headers.get('x-forwarded-for') ?? 'unknown'
+  const ipAddr = ip
   const baseUrl = process.env['NEXTAUTH_URL'] ?? 'https://ssokit.threestack.io'
 
   try {
@@ -51,6 +59,16 @@ export async function POST(
 
     const { profile } = await saml.validatePostResponseAsync({ SAMLResponse: samlResponse })
     const userEmail = profile?.email ?? profile?.nameID ?? ''
+
+    // Replay prevention: check assertion ID
+    const profileRecord = profile as Record<string, unknown>
+    const assertionId: string =
+      (profileRecord['inResponseTo'] as string | undefined) ??
+      (profileRecord['sessionIndex'] as string | undefined) ??
+      userEmail + Date.now().toString()
+    if (checkReplay(assertionId)) {
+      return NextResponse.json({ error: 'Replay attack detected' }, { status: 400 })
+    }
 
     await db.insert(sso_sessions).values({
       connectionId: conn.id,
